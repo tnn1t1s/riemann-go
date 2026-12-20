@@ -74,9 +74,16 @@ Stopping early beats guessing. If the spec or the upstream material leaves you g
 
 ## What not to write
 
-- **No tests.** The harness is the oracle. A passing test you wrote against your own reading of the spec proves nothing.
 - **No deployment configuration.** No Dockerfile, no systemd unit, no Ansible, no CI workflow.
 - **No features the spec does not require.** No metrics exporter the spec did not ask for, no extra endpoint, no debug mode.
+
+## Incremental build & self-validation (encouraged)
+
+Do **not** try to design the entire server in one monolithic planning turn before writing code. Work incrementally, keeping each planning step concise and shipping compiling code early:
+
+1. **Scaffold early and build subsystem by subsystem:** After reading the spec documents, immediately initialize `output/src/go.mod`, fetch `github.com/expr-lang/expr`, run `go doc -all github.com/expr-lang/expr` once, and create the initial package skeleton. Implement and compile one subsystem at a time (event model & expression compiler → combinators → TTL index & expiry-as-event → bounded queues & sharded engine → sinks & HTTP surface → `cmd/riemannd`), running `go build ./...` and `go test ./...` at each step.
+2. **Unit tests (`go test ./...` in `output/src/`):** Write focused Go unit tests verifying expression evaluation, combinator semantics (`SEMANTICS.md`), TTL expiry dispatching as an event (`I7`), bounded-queue shedding and drop counters (`I4`, `I5`), dry-run determinism and inertness (`I11`), missing-flag startup refusal (`I6`), and the core-vs-adapter import-graph boundary (`I8`).
+3. **Live local end-to-end smoke test:** Before finishing, boot your compiled `output/service` on `127.0.0.1` against lightweight local HTTP stub receivers (for ntfy and InfluxDB) and exercise real end-to-end flows (`GET /healthz`, `POST /events` with `202` and `429` admission pressure, rule CRUD and deterministic dry-run, index queries, TTL expiry reaching the sink receiver, and `GET /metrics`). Stop any local background processes by exact PID, remove temporary scratch files outside `output/`, build all four `CGO_ENABLED=0` binaries, compute `output/build-manifest.json` from the built files on disk, and verify `go build ./...`, `go vet ./...`, and `go test ./...` all pass cleanly.
 
 ## Produce under `output/`
 
